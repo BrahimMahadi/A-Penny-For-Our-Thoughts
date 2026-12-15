@@ -1755,6 +1755,7 @@ No schema changes required. The new `advancedSectionOrder` is stored entirely in
 | MOBILE-4 — Layout | 5+More bottom nav (5 primary + overflow sheet for Docs/Settings, active-in-overflow dot indicator), collapsible What's New banner on mobile (compact bar + tap-to-expand), greeting truncation fix (scoped the errant 140px `header h1` cap away from `.dash-header__title`). 1509 tests unchanged. | `refactor/mobile-layout` | ✅ Complete | v2.46.2 |
 | BUG-037 — Web Storage test shim | Node 26 defines an inert global `localStorage` accessor; Vitest 1.x's jsdom env skips globals that already exist, so jsdom's Storage was never published and 254 tests across 8 files failed on unchanged code. Fixed with `tests/setupStorage.ts` (first in `setupFiles`), which republishes `localStorage`, `sessionStorage` and the `Storage` constructor **as a group from one jsdom realm** — a per-key fix splits realms and silently defeats `vi.spyOn(Storage.prototype, …)`. 6 guard tests. **Also pinned the Node toolchain**: CI + deploy hard-coded Node 20 (EOL 2026-04-30) while local ran Node 26 — the drift that kept CI green through this bug. Both now read `.nvmrc` (Node 24 Active LTS), plus a `forward-compat` CI job on Node Current so host-global regressions surface in CI. 11 new tests (1520 total), green on Node 20/22/24/26. | `fix/vitest-localstorage-shim` | ✅ Complete | v2.46.3 |
 | BUG-043 — bottom nav breathing room | Mobile nav bar clipped on an iPhone 17. `.bottom-nav` spanned `left:0 → right:0` with no horizontal padding and no left/right safe-area inset, so the rounded display corners masked the first and last tabs; separately, six 9px captions sharing a 393px viewport left ~61px per slot and `DASHBOARD` measured 61px — it overflowed by 0.1px. Added `max(8px, env(safe-area-inset-left/right))`, `min-width: 0` on the flex children, `white-space: nowrap` on captions, shortened the visible Dashboard caption to **Home** (`aria-label` unchanged), raised the bar 54px → 58px and moved `.app-main`'s bottom reserve with it. Measured slack on the tightest tab: −0.1px → +8.2px. 9 new tests (1576 total). | `fix/bottom-nav-breathing-room` | ✅ Complete | v2.47.4 |
+| SUPABASE-KEEPALIVE | Sign-in failed with a raw Cloudflare "526: Invalid SSL certificate" page: the Free-tier Supabase project had been paused after ~7 idle days and its auth host was parked in the hibernation pool. New `.github/workflows/keepalive.yml` runs a real Postgres query through PostgREST every 3 days (anon key, secrets-only, fails loudly on non-200). 6 new tests (1582 total). | `chore/supabase-keepalive` | ✅ Complete | v2.47.5 |
 | BUG-042 — envelope spend consistency | Cards contradicted each other: hero `$37.67 OVER` above `$362.00 spent of $627.45`. Two competing definitions of "spent" across six call sites — `remaining` subtracted subs/loans, `spent` did not. Replaced with one `getEnvelopeState()` helper. Also fixed a parallel bug where **needs-flagged** subs/loans were deducted from nothing, overstating the needs envelope. Subs/loans became donut ring segments. 8 new tests (1567 total). | `fix/envelope-spend-consistency` | ✅ Complete | v2.47.3 |
 | BUG-041 + swipe removal | **BUG-041:** app stayed zoomed after using a form — iOS zooms below 16px and never zooms back, and MOBILE-3's floor used bare `input` selectors that every scoped component class outranked (Add Purchase fields measured 14.4px, windfall allocations 13.6px). `!important` safety net added; 0 sub-16px controls remain across all five tabs. **Swipe navigation removed** — the gesture shared input with six `overflow-x: auto` regions and the conflict is structural, not a defect; `useGsapObserver` deleted with it. 1559 tests (net −14: feature's 17 tests removed, 8 guards added). | `fix/ios-zoom-and-remove-swipe` | ✅ Complete | v2.47.2 |
 | BUG-039 / BUG-040 — mobile fixes | **BUG-040:** installed PWA drew under the status bar (`black-translucent` from v2.47.0 + no `env(safe-area-inset-top)` anywhere); `.app-main` now reserves the top inset. **BUG-039:** swipe navigation reached Docs/Settings (tab order declared twice and drifted after MOBILE-4) and stole gestures from the 480px-wide purchases table; `src/lib/tabs.ts` is now the single source, and the gesture defers to scrollers with travel left. Observer multi-fire was hypothesised and **refuted** by measurement. 21 new tests (1573 total). | `fix/mobile-safe-area-and-swipe` | ✅ Complete | v2.47.1 |
@@ -5554,3 +5555,45 @@ a test rather than shipping clipped.
 `demo-bottom-nav-breathing-room.html` — current vs proposed in a simulated iPhone 17 frame,
 with sliders for side padding, bar height and safe-area insets, width chips for 320/375/393/430,
 and a live per-tab slack readout. **Deleted before merge** (release checklist item 8).
+
+---
+
+## SUPABASE-KEEPALIVE — Prevent Free-tier project pausing (v2.47.5)
+
+**Status:** ✅ Complete
+**Branch:** `chore/supabase-keepalive`
+**Version:** v2.47.5 (PATCH — operational chore; no new user-facing capability)
+**Date:** December 2026
+
+### Symptom
+Signing in returned a full Cloudflare error page — *"526: Invalid SSL certificate"* — rendered
+in place of the login error message.
+
+### Root cause
+The Supabase project is on the Free plan, which pauses a project after roughly 7 days without
+activity. The error page named the origin as `…hibernation-pool-us-east-2.supabase.com`: the
+auth host had been parked. The SSL error is a symptom of hitting the parked origin through
+Cloudflare, not a certificate problem on our side. The project woke on incoming traffic and
+the dashboard reported Healthy with no Restore banner; `/auth/v1/health` returned 200 shortly
+after. Nothing in the application code was at fault.
+
+### Fix
+`.github/workflows/keepalive.yml`:
+- `schedule: '17 9 */3 * *'` (every 3 days, off the hour) plus `workflow_dispatch`
+- `GET /rest/v1/profiles?select=id&limit=1` with the anon key — RLS returns `[]`, but Postgres
+  executes a real query, which is the activity signal we want (a health endpoint may not count)
+- Reuses the existing `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` deploy secrets; the
+  service-role key is never given to CI
+- `--retry 3` for transient failures; a non-200 fails the job so GitHub emails the owner
+
+**Caveat:** GitHub disables scheduled workflows in a repo with no commits for 60 days. If that
+happens, re-enable the workflow from the Actions tab.
+
+### Prevention
+`tests/keepalive.spec.ts` (6 tests) pins the schedule (≤ every 6 days), manual trigger,
+secrets-only configuration with no hard-coded project URL, no `service_role`, the PostgREST
+target, and fail-on-non-200.
+
+### Follow-up
+`fix/auth-server-unavailable` — the login page should never render raw HTML from an auth
+error; show a "server is waking up" message instead. Demo-first, separate branch.

@@ -26,14 +26,14 @@ import { useGsap } from '@/composables/useGsap';
 const { to, from, timeline } = useGsap();
 
 /** Bump this string whenever new release notes should surface. */
-const APP_VERSION = '2.47.4';
+const APP_VERSION = '2.47.5';
 
 interface ReleaseNote { icon: string; text: string }
 
 const RELEASE_NOTES: ReleaseNote[] = [
-  { icon: '📱', text: 'Mobile nav bar no longer runs under the rounded corners of the screen — the first and last tabs now sit clear of the display edge on both sides' },
-  { icon: '✂️', text: 'Fixed the “Dashboard” tab label clipping on an iPhone 17: the bottom bar now reads “Home”, while screen readers still announce the full tab name' },
-  { icon: '🫁', text: 'Taller bottom bar with more room around each tab, and extra page padding so the last card no longer slides underneath it' },
+  { icon: '☕', text: 'Sign-in no longer fails after a quiet week — the cloud database is now kept awake automatically, so it is never paused for inactivity' },
+  { icon: '🔔', text: 'If the database ever does go to sleep, the scheduled check fails loudly and emails the owner instead of the problem surfacing at login' },
+  { icon: '🔒', text: 'The check uses only the public key and reads nothing — Row Level Security still returns an empty result' },
 ];
 
 const budget = useBudgetStore();
