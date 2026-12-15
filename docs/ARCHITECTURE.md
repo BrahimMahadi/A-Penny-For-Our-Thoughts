@@ -1,10 +1,11 @@
 # Architecture — A Penny For Our Thoughts (v2.0+)
 
-> Last updated: December 2026 — reflects v2.47.5. Vivid Modern redesign (violet palette, 64px icon
+> Last updated: December 2026 — reflects v2.47.6. Vivid Modern redesign (violet palette, 64px icon
 > sidebar), Supabase Postgres + Auth, live status bar ticker, full Settings rebuild, the Mobile
 > Optimization initiative (MOBILE-1 – MOBILE-5, incl. installable PWA), and one shared envelope-spend
 > helper (BUG-042), plus bottom-nav safe-area breathing room (BUG-043) and a scheduled Supabase
-> keep-alive workflow (v2.47.5). 1582 tests across 56 spec files.
+> keep-alive workflow (v2.47.5) and classified login errors with a "server is waking up" notice
+> (v2.47.6). 1602 tests across 58 spec files.
 
 ---
 
@@ -402,7 +403,7 @@ The budget store exposes `exportCSV()` and `importCSV(text)` actions that call t
 ## Testing Strategy
 
 **Framework**: Vitest + `@vue/test-utils`  
-**Coverage**: 1582 tests across 56 spec files (as of v2.47.5)
+**Coverage**: 1602 tests across 58 spec files (as of v2.47.6)
 
 Two test-environment notes that are easy to lose:
 - `tests/setupStorage.ts` runs **first** in `setupFiles`. Recent Node defines an inert global

@@ -10,6 +10,9 @@
               loading       — spinner on active button, inputs disabled
               sent          — "check your inbox" confirmation (magic link)
               error         — inline error message below the form
+              unavailable   — "server is waking up" notice + Try again
+                              (v2.47.6: a paused Supabase project used to
+                              print raw Cloudflare HTML / a JSON parse error)
 -->
 
 <script setup lang="ts">
@@ -17,6 +20,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useThemeStore } from '@/stores/theme';
 import { useGsap } from '@/composables/useGsap';
+import { looksLikeHtml, AUTH_ERROR_COPY, AUTH_ERROR_GENERIC } from '@/lib/authErrors';
 
 const auth  = useAuthStore();
 const theme = useThemeStore();
@@ -42,20 +46,40 @@ onMounted(() => {
 
 const emailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value));
 
+/** True when the auth server is down / waking — shown as a notice, not an error. */
+const serverUnavailable = computed(() => auth.errorKind === 'unavailable');
+
 /**
- * Maps raw Supabase error messages to friendlier copy.
- * Falls back to the original message for anything unrecognised.
+ * Maps the classified error to friendlier copy. An unrecognised message is
+ * shown verbatim only if it is plain text — raw HTML never reaches the page.
  */
 const friendlyError = computed((): string => {
-  const msg = (auth.error ?? '').toLowerCase();
-  if (msg.includes('rate limit') || msg.includes('too many'))
-    return 'Too many sign-in emails sent — please wait a few minutes, then try again. You can also sign in with Google right now.';
-  if (msg.includes('invalid email'))
-    return 'That doesn\'t look like a valid email address. Please double-check and try again.';
-  if (msg.includes('network') || msg.includes('fetch'))
-    return 'Network error — check your connection and try again.';
-  return auth.error ?? '';
+  const kind = auth.errorKind;
+  if (kind && kind !== 'other') return AUTH_ERROR_COPY[kind];
+  const msg = auth.error ?? '';
+  return looksLikeHtml(msg) ? AUTH_ERROR_GENERIC : msg;
 });
+
+const retrying = computed(() => sending.value || googling.value);
+
+/**
+ * Re-run whichever sign-in method produced the current error. Unlike the
+ * primary buttons it does NOT clear the error first, so the notice stays
+ * on screen (showing "Trying…") until the new attempt resolves.
+ */
+async function handleRetry(): Promise<void> {
+  if (retrying.value) return;
+  if (auth.lastMethod === 'google') {
+    googling.value = true;
+    await auth.signInWithGoogle();
+    googling.value = false;
+  } else {
+    if (!emailValid.value) return;
+    sending.value = true;
+    await auth.signInWithMagicLink(email.value.trim());
+    sending.value = false;
+  }
+}
 
 async function handleMagicLink(): Promise<void> {
   if (!emailValid.value || sending.value) return;
@@ -213,9 +237,31 @@ function handleKeydown(e: KeyboardEvent): void {
           <span>{{ googling ? 'Redirecting…' : 'Sign in with Google' }}</span>
         </button>
 
+        <!-- Server unavailable (paused / waking project) — not the user's fault -->
+        <div
+          v-if="auth.error && serverUnavailable"
+          class="login-notice"
+          role="status"
+        >
+          <p class="login-notice__title">
+            The server is waking up
+          </p>
+          <p class="login-notice__body">
+            {{ friendlyError }}
+          </p>
+          <button
+            class="btn-secondary login-notice__retry"
+            :disabled="retrying || (auth.lastMethod !== 'google' && !emailValid)"
+            :aria-busy="retrying"
+            @click="handleRetry"
+          >
+            {{ retrying ? 'Trying…' : 'Try again' }}
+          </button>
+        </div>
+
         <!-- Error -->
         <p
-          v-if="auth.error"
+          v-else-if="auth.error"
           class="login-error"
           role="alert"
         >
@@ -415,6 +461,34 @@ function handleKeydown(e: KeyboardEvent): void {
   color: var(--danger, #f87171);
   font-size: 0.85rem;
   line-height: 1.4;
+}
+
+/* ─── Server-unavailable notice (v2.47.6) ──────────────────────── */
+.login-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 10px;
+}
+.login-notice__title {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.login-notice__body {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.login-notice__retry:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ─── Sent confirmation ─────────────────────────────────────────── */

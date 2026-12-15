@@ -1756,6 +1756,7 @@ No schema changes required. The new `advancedSectionOrder` is stored entirely in
 | BUG-037 — Web Storage test shim | Node 26 defines an inert global `localStorage` accessor; Vitest 1.x's jsdom env skips globals that already exist, so jsdom's Storage was never published and 254 tests across 8 files failed on unchanged code. Fixed with `tests/setupStorage.ts` (first in `setupFiles`), which republishes `localStorage`, `sessionStorage` and the `Storage` constructor **as a group from one jsdom realm** — a per-key fix splits realms and silently defeats `vi.spyOn(Storage.prototype, …)`. 6 guard tests. **Also pinned the Node toolchain**: CI + deploy hard-coded Node 20 (EOL 2026-04-30) while local ran Node 26 — the drift that kept CI green through this bug. Both now read `.nvmrc` (Node 24 Active LTS), plus a `forward-compat` CI job on Node Current so host-global regressions surface in CI. 11 new tests (1520 total), green on Node 20/22/24/26. | `fix/vitest-localstorage-shim` | ✅ Complete | v2.46.3 |
 | BUG-043 — bottom nav breathing room | Mobile nav bar clipped on an iPhone 17. `.bottom-nav` spanned `left:0 → right:0` with no horizontal padding and no left/right safe-area inset, so the rounded display corners masked the first and last tabs; separately, six 9px captions sharing a 393px viewport left ~61px per slot and `DASHBOARD` measured 61px — it overflowed by 0.1px. Added `max(8px, env(safe-area-inset-left/right))`, `min-width: 0` on the flex children, `white-space: nowrap` on captions, shortened the visible Dashboard caption to **Home** (`aria-label` unchanged), raised the bar 54px → 58px and moved `.app-main`'s bottom reserve with it. Measured slack on the tightest tab: −0.1px → +8.2px. 9 new tests (1576 total). | `fix/bottom-nav-breathing-room` | ✅ Complete | v2.47.4 |
 | SUPABASE-KEEPALIVE | Sign-in failed with a raw Cloudflare "526: Invalid SSL certificate" page: the Free-tier Supabase project had been paused after ~7 idle days and its auth host was parked in the hibernation pool. New `.github/workflows/keepalive.yml` runs a real Postgres query through PostgREST every 3 days (anon key, secrets-only, fails loudly on non-200). 6 new tests (1582 total). | `chore/supabase-keepalive` | ✅ Complete | v2.47.5 |
+| AUTH-SERVER-UNAVAILABLE | Login printed raw error text when the Supabase project was paused: auth-js parses the Cloudflare 526 HTML as JSON and reports the parser failure, which `friendlyError` passed through verbatim. New `lib/authErrors.ts` (`classifyAuthError` — status first, then message shape) feeds `auth.errorKind`; an `unavailable` kind renders a "The server is waking up" accent notice with **Try again** (re-runs the last method, notice stays visible in flight, no auto-retry). Raw HTML can never render. 20 new tests (1602 total). | `fix/auth-server-unavailable` | ✅ Complete | v2.47.6 |
 | BUG-042 — envelope spend consistency | Cards contradicted each other: hero `$37.67 OVER` above `$362.00 spent of $627.45`. Two competing definitions of "spent" across six call sites — `remaining` subtracted subs/loans, `spent` did not. Replaced with one `getEnvelopeState()` helper. Also fixed a parallel bug where **needs-flagged** subs/loans were deducted from nothing, overstating the needs envelope. Subs/loans became donut ring segments. 8 new tests (1567 total). | `fix/envelope-spend-consistency` | ✅ Complete | v2.47.3 |
 | BUG-041 + swipe removal | **BUG-041:** app stayed zoomed after using a form — iOS zooms below 16px and never zooms back, and MOBILE-3's floor used bare `input` selectors that every scoped component class outranked (Add Purchase fields measured 14.4px, windfall allocations 13.6px). `!important` safety net added; 0 sub-16px controls remain across all five tabs. **Swipe navigation removed** — the gesture shared input with six `overflow-x: auto` regions and the conflict is structural, not a defect; `useGsapObserver` deleted with it. 1559 tests (net −14: feature's 17 tests removed, 8 guards added). | `fix/ios-zoom-and-remove-swipe` | ✅ Complete | v2.47.2 |
 | BUG-039 / BUG-040 — mobile fixes | **BUG-040:** installed PWA drew under the status bar (`black-translucent` from v2.47.0 + no `env(safe-area-inset-top)` anywhere); `.app-main` now reserves the top inset. **BUG-039:** swipe navigation reached Docs/Settings (tab order declared twice and drifted after MOBILE-4) and stole gestures from the 480px-wide purchases table; `src/lib/tabs.ts` is now the single source, and the gesture defers to scrollers with travel left. Observer multi-fire was hypothesised and **refuted** by measurement. 21 new tests (1573 total). | `fix/mobile-safe-area-and-swipe` | ✅ Complete | v2.47.1 |
@@ -5595,5 +5596,47 @@ secrets-only configuration with no hard-coded project URL, no `service_role`, th
 target, and fail-on-non-200.
 
 ### Follow-up
-`fix/auth-server-unavailable` — the login page should never render raw HTML from an auth
-error; show a "server is waking up" message instead. Demo-first, separate branch.
+`fix/auth-server-unavailable` (v2.47.6) — see below.
+
+---
+
+## AUTH-SERVER-UNAVAILABLE — Classified login errors (v2.47.6)
+
+**Status:** ✅ Complete
+**Branch:** `fix/auth-server-unavailable` (stacked on `chore/supabase-keepalive`)
+**Version:** v2.47.6 (PATCH — corrects an error-display defect; no new capability)
+**Date:** December 2026
+
+### Symptom
+With the Supabase project paused, signing in showed raw error text on the login page instead
+of a readable message.
+
+### Root cause
+auth-js (`lib/fetch.js` `handleError`) treats only 502–504, 520–524 and 530 as retryable. For
+a **526** it calls `res.json()` on the Cloudflare HTML body, which throws, and surfaces the
+`SyntaxError` as an `AuthUnknownError` with **no status**:
+`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`. `LoginPage.friendlyError` only
+string-matched rate-limit / invalid-email / network wording and otherwise returned
+`auth.error` verbatim.
+
+### Fix
+| Change | Why |
+|---|---|
+| New `src/lib/authErrors.ts` — `classifyAuthError()`, `looksLikeHtml()`, copy table | one place that knows auth-js's failure shapes; status first, then V8/Firefox/Safari parser wording, then HTML |
+| `auth.errorKind`, `auth.lastMethod`, `setError()` in `stores/auth.ts` | the view switches on a kind instead of string-matching |
+| Sign-in actions clear the previous error only once the new attempt resolves | the notice stays visible ("Trying…") during a retry |
+| `.login-notice` in `LoginPage.vue` — accent-tinted, `role="status"`, no emoji | a paused server is not the user's fault, so it is not styled as a red error |
+| **Try again** (`.btn-secondary`) re-runs the last method | one tap once the server is back; no auto-retry, to protect the magic-link rate limit |
+| Unclassified messages that look like HTML → generic copy | raw HTML can never render |
+
+### Prevention
+`tests/lib/authErrors.spec.ts` (10) — the incident's exact message, every 5xx/52x, browser
+parser wording, HTML detection without false positives on `<`/`>` in plain text.
+`tests/components/auth/LoginPage.spec.ts` (6) — notice vs error, no HTML, both Try again paths,
+no emoji. `tests/stores/auth.spec.ts` (+4) — `errorKind`, `lastMethod`, error kept during retry.
+
+### Demo
+`demo-auth-unavailable.html` — current vs proposed login cards side by side, seven simulated
+responses including the real 526 page, recovery-time and latency sliders, light/dark.
+Approved with one change: the ☕ emoji removed from the notice. **Deleted before merge**
+(release checklist item 8).

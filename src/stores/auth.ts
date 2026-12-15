@@ -11,6 +11,11 @@
  *             - Bridge to useBudgetStore: triggers initStore on sign-in,
  *               resetStore on sign-out
  *
+ *           Sign-in errors are classified (lib/authErrors.ts) into
+ *           `errorKind` so the LoginPage never has to string-match — or
+ *           render — a raw message (v2.47.6: a paused project surfaced
+ *           Cloudflare HTML / a JSON parse error at login).
+ *
  *           When Supabase is not configured (no env vars), the store
  *           immediately resolves as "not loading, no user" and the app
  *           falls through to the localStorage-only path in budget.ts.
@@ -19,7 +24,12 @@
 import { defineStore } from 'pinia';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useBudgetStore } from '@/stores/budget';
+import { classifyAuthError } from '@/lib/authErrors';
+import type { AuthErrorKind, AuthErrorLike } from '@/lib/authErrors';
 import type { User } from '@supabase/supabase-js';
+
+/** Which sign-in method ran last — lets the LoginPage offer "Try again". */
+export type SignInMethod = 'magic_link' | 'google';
 
 /**
  * Module-level session tracker.
@@ -51,6 +61,12 @@ export const useAuthStore = defineStore('auth', {
 
     /** Last sign-in error message (null when none). */
     error:         null as string | null,
+
+    /** Classification of `error` (null when none). Drives LoginPage copy. */
+    errorKind:     null as AuthErrorKind | null,
+
+    /** The sign-in method behind the current error, for "Try again". */
+    lastMethod:    null as SignInMethod | null,
 
     /**
      * Set to true after a magic-link email is dispatched successfully.
@@ -173,8 +189,10 @@ export const useAuthStore = defineStore('auth', {
      * the token exchange automatically when the user returns to the app.
      */
     async signInWithMagicLink(email: string): Promise<void> {
-      this.error         = null;
+      // The previous error stays visible until this attempt resolves, so a
+      // "Try again" from the server-unavailable notice keeps its context.
       this.magicLinkSent = false;
+      this.lastMethod    = 'magic_link';
 
       // redirectTo must match an allowed URL in Supabase → Auth → URL Configuration
       const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
@@ -185,8 +203,9 @@ export const useAuthStore = defineStore('auth', {
       });
 
       if (error) {
-        this.error = error.message;
+        this.setError(error);
       } else {
+        this.clearError();
         this.magicLinkSent = true;
       }
     },
@@ -196,7 +215,7 @@ export const useAuthStore = defineStore('auth', {
      * back to redirectTo where Supabase exchanges the code via PKCE.
      */
     async signInWithGoogle(): Promise<void> {
-      this.error = null;
+      this.lastMethod = 'google';
 
       const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
 
@@ -205,7 +224,8 @@ export const useAuthStore = defineStore('auth', {
         options:  { redirectTo },
       });
 
-      if (error) this.error = error.message;
+      if (error) this.setError(error);
+      else this.clearError();
     },
 
     /**
@@ -224,7 +244,7 @@ export const useAuthStore = defineStore('auth', {
     signOut(): void {
       // 1. Clear local auth state immediately
       this.user  = null;
-      this.error = null;
+      this.clearError();
       _syncedForUserId = null;
 
       // 2. Clear budget state immediately (also sets _userId = '')
@@ -236,8 +256,15 @@ export const useAuthStore = defineStore('auth', {
       );
     },
 
+    /** Record a sign-in error together with its classification. */
+    setError(err: AuthErrorLike): void {
+      this.error     = err.message ?? 'Unknown error';
+      this.errorKind = classifyAuthError(err);
+    },
+
     clearError(): void {
-      this.error = null;
+      this.error         = null;
+      this.errorKind     = null;
       this.magicLinkSent = false;
     },
   },
