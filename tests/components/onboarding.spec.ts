@@ -372,7 +372,7 @@ describe('WhatsNewBanner', () => {
 
   it('is hidden when dismissedVersion matches APP_VERSION', async () => {
     const store = useBudgetStore();
-    store.dismissWhatsNew('2.47.4');
+    store.dismissWhatsNew('2.47.5');
     wrapper = mount(WhatsNewBanner, { attachTo: document.body });
     await nextTick();
     expect(wrapper.find('.wnb').exists()).toBe(false);
@@ -386,7 +386,7 @@ describe('WhatsNewBanner', () => {
     await wrapper.find('.wnb__close').trigger('click');
     await nextTick();
 
-    expect(store.dismissedVersion).toBe('2.47.4');
+    expect(store.dismissedVersion).toBe('2.47.5');
   });
 
   // Asserts the release-notes CONTRACT rather than an exact count. A literal

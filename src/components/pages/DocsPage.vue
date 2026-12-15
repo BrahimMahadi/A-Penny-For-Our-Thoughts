@@ -341,6 +341,22 @@ const activeLabel = () => sections.find(s => s.id === activeSection.value)?.labe
 
           <div class="release-block">
             <div class="release-header">
+              <span class="release-version">v2.47.5</span>
+              <span class="release-date">December 2026</span>
+            </div>
+            <p class="release-tagline">
+              Supabase keep-alive &mdash; no more paused-project sign-in failures
+            </p>
+            <ul class="docs-list">
+              <li><strong>Sign-in broke after a quiet stretch.</strong> Free-tier Supabase projects are paused after about seven days without activity. A paused project&rsquo;s auth host is parked in Supabase&rsquo;s hibernation pool, and signing in returned a raw Cloudflare &ldquo;526: Invalid SSL certificate&rdquo; page until the project woke back up.</li>
+              <li><strong>A scheduled keep-alive.</strong> A new GitHub Actions workflow, <code>keepalive.yml</code>, runs every three days and makes one real Postgres query through PostgREST, so the project is never idle long enough to be paused. It can also be run by hand from the Actions tab.</li>
+              <li><strong>Public key only.</strong> The query uses the same anon key the app ships with; Row Level Security returns an empty result, and the service-role key is never handed to CI. A non-200 response fails the job, so GitHub emails the owner if the project is already paused.</li>
+              <li><strong>1582 tests across 56 spec files.</strong> A new <code>keepalive.spec.ts</code> pins the schedule inside the pause window, the secrets-only configuration, the PostgREST target, and the fail-on-error behaviour.</li>
+            </ul>
+          </div>
+
+          <div class="release-block">
+            <div class="release-header">
               <span class="release-version">v2.47.4</span>
               <span class="release-date">November 2026</span>
             </div>
