@@ -183,6 +183,51 @@ describe('useAuthStore', () => {
     });
   });
 
+  // ── Error classification (v2.47.6) ──────────────────────────────
+
+  describe('error classification', () => {
+    it('classifies a paused-project JSON parse failure as unavailable', async () => {
+      mockSignInWithOtp.mockResolvedValueOnce({
+        error: { name: 'AuthUnknownError', message: 'Unexpected token \'<\', "<!DOCTYPE "... is not valid JSON' },
+      });
+      const auth = useAuthStore();
+      await auth.signInWithMagicLink('a@b.co');
+      expect(auth.errorKind).toBe('unavailable');
+      expect(auth.lastMethod).toBe('magic_link');
+    });
+
+    it('records google as the last method on an OAuth error', async () => {
+      mockSignInWithOAuth.mockResolvedValueOnce({ error: { message: 'x', status: 503 } });
+      const auth = useAuthStore();
+      await auth.signInWithGoogle();
+      expect(auth.errorKind).toBe('unavailable');
+      expect(auth.lastMethod).toBe('google');
+    });
+
+    it('keeps the previous error visible while a retry is in flight, then clears it on success', async () => {
+      let resolve!: (v: { error: null }) => void;
+      mockSignInWithOtp.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+      const auth = useAuthStore();
+      auth.setError({ message: 'down', status: 526 });
+
+      const pending = auth.signInWithMagicLink('a@b.co');
+      expect(auth.errorKind).toBe('unavailable');   // still showing during the retry
+
+      resolve({ error: null });
+      await pending;
+      expect(auth.error).toBeNull();
+      expect(auth.errorKind).toBeNull();
+      expect(auth.magicLinkSent).toBe(true);
+    });
+
+    it('clearError() also clears errorKind', () => {
+      const auth = useAuthStore();
+      auth.setError({ message: 'x', status: 500 });
+      auth.clearError();
+      expect(auth.errorKind).toBeNull();
+    });
+  });
+
   // ── signOut() ───────────────────────────────────────────────────
 
   describe('signOut()', () => {

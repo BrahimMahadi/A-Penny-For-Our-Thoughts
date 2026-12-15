@@ -341,6 +341,23 @@ const activeLabel = () => sections.find(s => s.id === activeSection.value)?.labe
 
           <div class="release-block">
             <div class="release-header">
+              <span class="release-version">v2.47.6</span>
+              <span class="release-date">December 2026</span>
+            </div>
+            <p class="release-tagline">
+              Login &mdash; a clear message when the server is waking up
+            </p>
+            <ul class="docs-list">
+              <li><strong>The login page printed raw error text.</strong> When the Supabase project was paused, its auth host answered with a Cloudflare HTML page. <code>auth-js</code> tried to parse that as JSON and reported the parser failure (<code>Unexpected token '&lt;' &hellip; is not valid JSON</code>), which the login page showed verbatim because it only recognised three error phrasings.</li>
+              <li><strong>Errors are now classified, not string-matched in the view.</strong> A new <code>lib/authErrors.ts</code> sorts every auth error into <em>unavailable</em>, <em>rate limit</em>, <em>invalid email</em>, <em>network</em> or <em>other</em>, keyed on HTTP status first and the message shape second. The auth store records the kind alongside the message.</li>
+              <li><strong>&ldquo;The server is waking up&rdquo;.</strong> An unavailable server now shows a calm accent-tinted notice rather than a red error &mdash; nothing the user did caused it &mdash; with a <strong>Try again</strong> button that re-runs whichever sign-in method was used. The notice stays on screen while the retry is in flight. No automatic retry, so magic-link sends cannot silently exhaust the rate limit.</li>
+              <li><strong>HTML can never reach the page.</strong> An unclassified message that looks like HTML is replaced with a generic line.</li>
+              <li><strong>1602 tests across 58 spec files.</strong> New <code>authErrors.spec.ts</code> and <code>LoginPage.spec.ts</code> cover the incident&rsquo;s exact error, Cloudflare 52x codes, browser-specific parser wording, and both Try again paths.</li>
+            </ul>
+          </div>
+
+          <div class="release-block">
+            <div class="release-header">
               <span class="release-version">v2.47.5</span>
               <span class="release-date">December 2026</span>
             </div>

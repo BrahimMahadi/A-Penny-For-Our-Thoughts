@@ -26,14 +26,15 @@ import { useGsap } from '@/composables/useGsap';
 const { to, from, timeline } = useGsap();
 
 /** Bump this string whenever new release notes should surface. */
-const APP_VERSION = '2.47.5';
+const APP_VERSION = '2.47.6';
 
 interface ReleaseNote { icon: string; text: string }
 
 const RELEASE_NOTES: ReleaseNote[] = [
-  { icon: '☕', text: 'Sign-in no longer fails after a quiet week — the cloud database is now kept awake automatically, so it is never paused for inactivity' },
-  { icon: '🔔', text: 'If the database ever does go to sleep, the scheduled check fails loudly and emails the owner instead of the problem surfacing at login' },
-  { icon: '🔒', text: 'The check uses only the public key and reads nothing — Row Level Security still returns an empty result' },
+  { icon: '🔐', text: 'Signing in while the server is waking up now shows a clear “The server is waking up” message instead of a wall of raw error code' },
+  { icon: '🔁', text: 'A new Try again button re-sends your magic link (or restarts Google sign-in) in one tap once the server is back' },
+  { icon: '🛡️', text: 'Raw HTML from a server error can no longer appear on the login screen under any circumstances' },
+  { icon: '☕', text: 'The cloud database is also kept awake automatically now (v2.47.5), so this should rarely come up at all' },
 ];
 
 const budget = useBudgetStore();
